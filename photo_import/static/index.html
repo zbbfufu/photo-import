@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo import</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header><h1 data-i18n="title">Photo import</h1><select id="imports" data-i18n-label="import.label"></select><button id="plan"></button>
+<span class="spacer"></span><button id="ingest" class="primary" disabled></button><button id="language" data-i18n-label="language.switch"></button></header>
+<div id="task" hidden><progress></progress><span></span><button id="stop" data-i18n="stop"></button></div>
+<p id="message" role="status" hidden></p>
+<main>
+<section id="list"><nav id="filters"></nav><p id="left-out"></p><ul id="events"></ul></section>
+<section id="detail" hidden>
+<button id="back" data-i18n="back"></button>
+<h2></h2><p id="info"></p>
+<form id="rename"><label for="folder" data-i18n="folder.label"></label>
+<div class="row"><input id="folder" list="folders" autocomplete="off" spellcheck="false"><button data-i18n="folder.rename"></button></div></form>
+<div class="row"><button id="approve" class="primary"></button><button id="skip"></button></div>
+<div id="selection" class="row" hidden><b></b><button id="exclude" data-i18n="exclude"></button><button id="include" data-i18n="include"></button>
+<input id="other" list="folders" data-i18n-label="other_folder" data-i18n-placeholder="other_folder" spellcheck="false"><button id="move" data-i18n="move"></button><button id="deselect" data-i18n="deselect"></button></div>
+<div id="grid"></div></section>
+</main>
+<datalist id="folders"></datalist>
+<dialog id="viewer"><button id="close" data-i18n-label="close">✕</button><div></div><p></p></dialog>
+<script src="/static/app.js"></script></body></html>
