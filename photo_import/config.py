@@ -35,6 +35,7 @@ class Config:
     label_unnamed: str
     label_undated: str
     label_no_year: str
+    event_min_files: int
     tz: zoneinfo.ZoneInfo
 
     @property
@@ -61,11 +62,15 @@ def load(env=os.environ):
     bad = [v for v, x in labels.items() if not re.fullmatch(r'[\w-]+', x)]
     if bad:
         raise InvalidConfig('Only letters, digits, _ and - are allowed: ' + ', '.join(bad))
+    event_min_files = env.get('EVENT_MIN_FILES') or '20'
+    if not re.fullmatch(r'[1-9][0-9]{0,5}', event_min_files):
+        raise InvalidConfig('Whole number of at least 1 expected: EVENT_MIN_FILES')
     try:
         tz = zoneinfo.ZoneInfo(env.get('TZ') or 'UTC')
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
         raise InvalidConfig('Unknown time zone: TZ') from None
-    return Config(**{v.lower(): env[v] for v in LOCATIONS}, **{v.lower(): x for v, x in labels.items()}, tz=tz)
+    return Config(**{v.lower(): env[v] for v in LOCATIONS}, **{v.lower(): x for v, x in labels.items()},
+                  event_min_files=int(event_min_files), tz=tz)
 
 
 def prepare(cfg):

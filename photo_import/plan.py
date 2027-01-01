@@ -157,7 +157,7 @@ def day_of(when):
     return (when - dt.timedelta(hours=4)).date()
 
 
-def build(takeout, cfg, hashes, registry=(), threshold=20, step=lambda code: None):
+def build(takeout, cfg, hashes, registry=(), step=lambda code: None):
     """Returns (files, events). `registry`: MD5 already processed, which are never proposed again."""
     T, B = takeout_root(os.path.abspath(takeout)), os.path.abspath(cfg.photos)
     step('inventory')
@@ -304,7 +304,7 @@ def build(takeout, cfg, hashes, registry=(), threshold=20, step=lambda code: Non
             target = None
         if target:
             groups.setdefault(target, ('existing', []))[1].extend(es)
-        elif len(es) >= threshold:
+        elif len(es) >= cfg.event_min_files:
             if busy and (j - busy[-1][-1][0]).days == 1 and j.year == busy[-1][0][0].year:
                 busy[-1].append((j, es))
             else:

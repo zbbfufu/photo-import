@@ -52,7 +52,7 @@ def env(tmp_path, monkeypatch):
         monkeypatch.setenv(v.upper(), str(work / v))
     monkeypatch.setenv('PHOTOS', str(photos))
     monkeypatch.setenv('TZ', 'Europe/Paris')
-    for v in config.LABELS:
+    for v in (*config.LABELS, 'EVENT_MIN_FILES'):
         monkeypatch.delenv(v, raising=False)
     from photo_import import app
     importlib.reload(app)
@@ -103,6 +103,14 @@ def test_labels(env, monkeypatch):
                       '2022/2022-05_divers', '2022/2022-03_divers/a_trier', '2022/a_dater'}
     r = c.patch(f'{API}/events/{e["2022/2022-06-19_a_nommer"]["id"]}', headers=H, json={'status': 'approved'})
     assert (r.status_code, r.json()['code']) == (409, 'name_first')
+
+
+def test_event_threshold(env, monkeypatch):
+    from photo_import import app
+    for n, folder in ((25, '2022/2022-06-19_unnamed'), (26, '2022/2022-06_misc')):  # 25 files that day
+        monkeypatch.setenv('EVENT_MIN_FILES', str(n))
+        importlib.reload(app)
+        assert make_plan(TestClient(app.app))[folder]['files'] == 25
 
 
 def test_ingest_and_registry(env):
@@ -341,7 +349,8 @@ def test_config(tmp_path):
     (tmp_path / 'photos').mkdir()
     (tmp_path / 'link').symlink_to(tmp_path / 'photos')
     for v, bad in (('STATE', None), ('IMPORTS', 'relative'), ('STATE', good['PHOTOS'] + '/.state'), ('THUMBNAILS', str(tmp_path / 'link/t')),
-                   ('LABEL_MISC', 'a/b'), ('TZ', 'Europe/Nowhere')):
+                   ('LABEL_MISC', 'a/b'), ('TZ', 'Europe/Nowhere'),
+                   ('EVENT_MIN_FILES', '0'), ('EVENT_MIN_FILES', 'ten')):
         with pytest.raises(config.InvalidConfig, match=v):
             config.load({**good, v: bad})
 

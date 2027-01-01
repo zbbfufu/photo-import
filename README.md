@@ -35,6 +35,7 @@ Optional settings:
 | Variable | Default | Use |
 | :--- | :--- | :--- |
 | `TZ` | `UTC` | Time zone in which the days are counted, e.g. `Europe/Paris` |
+| `EVENT_MIN_FILES` | `20` | New files in a day from which the day becomes an event of its own, instead of going to `misc`; applies to the next plans |
 | `LABEL_MISC` | `misc` | `2024/2024-01_misc`: days with few photos, one folder per month |
 | `LABEL_TO_SORT` | `to_sort` | `2024/2024-01_misc/to_sort`: screenshots, messaging apps |
 | `LABEL_UNNAMED` | `unnamed` | `2024/2024-05-01_unnamed`: must be renamed before approval |
