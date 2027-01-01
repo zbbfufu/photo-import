@@ -25,7 +25,7 @@ figcaption{padding:.3rem .5rem;font-size:.78rem;color:var(--soft);overflow-wrap:
 .none{padding:.5rem;font-size:.8rem;overflow-wrap:anywhere}
 #language{border:0;background:none;color:var(--soft);font-size:.8rem;min-height:2rem;padding:.2rem .5rem}
 figcaption b{display:block;color:light-dark(#222,#e6e6e6);font-weight:500}
-#open-edits{margin:.6rem 0 0}
+#order{margin-left:auto}
 #pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:.8rem}
 article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.5rem}article p{margin:0 0 .4rem;font-size:.85rem;color:var(--soft);overflow-wrap:anywhere}
 article div{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}article figure{display:flex;flex-direction:column}article figure>button:first-child,article img{height:210px}article img{object-fit:contain}

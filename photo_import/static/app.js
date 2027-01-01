@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], kind: '' };
+const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], kind: '', newestFirst: localStorage.getItem('order') === 'newest' };
 const KINDS = ['same', 'retouched', 'rotated', 'cropped', 'unknown'];
 const STATUSES = ['pending', 'approved', 'skipped', 'imported'];
 const el = (t, props = {}, ...children) => { const e = Object.assign(document.createElement(t), props); e.append(...children); return e; };
@@ -41,6 +41,8 @@ async function load() {
   view.edits = edits; view.events = d.events; view.planned = d.planned; view.leftOut = d.left_out;
   showList();
 }
+// Undated events stay at the end in both orders.
+const inOrder = l => l.sort((a, b) => !a.start - !b.start || (a.start || '').localeCompare(b.start || '') * (view.newestFirst ? -1 : 1));
 function showList() {
   const count = s => view.events.filter(e => e.status === s).length;
   $('#plan').textContent = t(view.planned ? 'plan.redo' : 'plan.make');
@@ -55,7 +57,8 @@ function showList() {
   const n = count('approved');
   $('#ingest').disabled = !n;
   $('#ingest').textContent = n ? plural('ingest.events', n) : t('ingest');
-  $('#events').replaceChildren(...view.events.filter(e => e.status === view.filter).map(e => el('li', {}, el('button', { className: e.status, onclick: attempt(() => openEvent(e.id)) },
+  $('#order').textContent = t(view.newestFirst ? 'order.newest' : 'order.oldest'); $('#order').hidden = !view.events.length;
+  $('#events').replaceChildren(...inOrder(view.events.filter(e => e.status === view.filter)).map(e => el('li', {}, el('button', { className: e.status, onclick: attempt(() => openEvent(e.id)) },
     el('span', { className: 'strip' }, ...e.sample.map(n => thumbnail(n, ''))),
     el('span', { className: 'text' }, el('b', { textContent: e.folder.split('/').slice(1).join('/') }),
       el('span', { textContent: `${day(e.start)}${e.end !== e.start ? ' – ' + day(e.end) : ''} · ${plural('files', e.kept)}` }))))));
@@ -111,6 +114,7 @@ function showEdits() {
         side(p, p.n, p.name, t('edits.edited'), p.excluded ? 'excluded' : '', choice(p.n, p.excluded))));
   }));
 }
+$('#order').onclick = () => { view.newestFirst = !view.newestFirst; localStorage.setItem('order', view.newestFirst ? 'newest' : 'oldest'); showList(); };
 $('#open-edits').onclick = attempt(openEdits); $('#edits-back').onclick = attempt(() => goBack());
 $('#edits-exclude').onclick = attempt(() => decide(shownEdits().filter(p => !p.excluded).map(p => p.n), true));
 $('#edits-include').onclick = attempt(() => decide(shownEdits().filter(p => p.excluded).map(p => p.n), false));
