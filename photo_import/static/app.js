@@ -67,7 +67,7 @@ function showList() {
   $('#order').textContent = t(view.newestFirst ? 'order.newest' : 'order.oldest'); $('#order').hidden = !view.events.length;
   $('#events').replaceChildren(...inOrder(view.events.filter(e => e.status === view.filter)).map(e => el('li', {}, el('button', { className: e.status, onclick: attempt(() => openEvent(e.id)) },
     el('span', { className: 'strip' }, ...e.sample.map(n => thumbnail(n, ''))),
-    el('span', { className: 'text' }, el('b', { textContent: e.folder.split('/').slice(1).join('/') }),
+    el('span', { className: 'text' }, el('b', { textContent: e.folder }),
       el('span', { textContent: `${day(e.start)}${e.end !== e.start ? ' – ' + day(e.end) : ''} · ${plural('files', e.kept)}` }))))));
 }
 async function openEvent(id, keepPosition) {
