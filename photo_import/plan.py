@@ -152,6 +152,11 @@ def takeout_root(folder):
     raise AppError('no_year_folder')
 
 
+def day_of(when):
+    """An evening ends at 4 am."""
+    return (when - dt.timedelta(hours=4)).date()
+
+
 def build(takeout, cfg, hashes, registry=(), threshold=20, step=lambda code: None):
     """Returns (files, events). `registry`: MD5 already processed, which are never proposed again."""
     T, B = takeout_root(os.path.abspath(takeout)), os.path.abspath(cfg.photos)
@@ -208,7 +213,7 @@ def build(takeout, cfg, hashes, registry=(), threshold=20, step=lambda code: Non
         ts = int((j.get('photoTakenTime') or {}).get('timestamp') or 0)
         y = YEAR.match(nfc(d))
         when = dt.datetime.fromtimestamp(ts, cfg.tz).replace(tzinfo=None) if ts else None
-        day = (when - dt.timedelta(hours=4)).date() if when else None  # an evening ends at 4 am
+        day = day_of(when) if when else None
         if c in lib_md5:
             x = lib_md5[c][0].split(os.sep)[:-1][:2]
             # Only dated folders attract the photos of the same day, not thematic ones (2014_cats, from_drive).

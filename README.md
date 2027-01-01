@@ -7,6 +7,7 @@ Sorts Google Takeout exports (Google Photos) into a photo library organised as `
 3. Name, sort and approve the events, then "Import".
 
 Moving photos to another folder puts them in the event of that folder, which is created when there is none.
+Two events renamed alike become one.
 
 Google Photos exports each retouched photo next to its original (`IMG_1-edited.jpg`). "Compare edited versions" shows
 them side by side, sorted by kind of difference, to choose which ones to import, one by one or all at once.

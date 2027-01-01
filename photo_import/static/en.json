@@ -39,6 +39,8 @@
   "include": "Import",
   "other_folder": "Other event (or a new one)…",
   "move": "Move",
+  "merged.pending": "Merged with the other event {folder} ({files} in all), under \"Pending\".",
+  "merged.approved": "Merged with the other event {folder} ({files} in all), already approved.",
   "moved.pending": "{files} → {folder}, under \"Pending\": approve this event to import it.",
   "moved.approved": "{files} → {folder}, an event already approved.",
   "deselect": "Deselect",

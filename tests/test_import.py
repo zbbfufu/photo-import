@@ -165,6 +165,48 @@ def test_move_creates_an_event(env):
     assert not state.Import(config.load(), 'sample').decisions['created']
 
 
+def test_moved_photos_keep_the_days_of_the_plan(env):
+    c, _, work, _ = env
+    for f in (work / 'imports/sample').rglob('a?.jpg.json'):  # a party that goes on after midnight
+        f.write_text(json.dumps({'photoTakenTime': {'timestamp': str(T0 - T0 % 86400 + 86400 + 1800)}}))
+    v = make_plan(c)['2022/2022-06-19_unnamed']
+    ph = c.get(API + '/events/' + v['id']).json()['photos']
+    late = [p['n'] for p in ph if p['date'].startswith('2022-06-20')]
+    new = c.post(API + '/files', headers=H, json={'files': late, 'folder': '2022/late'}).json()
+    assert late and (new['start'], new['end']) == ('2022-06-19', '2022-06-19')
+
+
+def test_same_name_merges(env):
+    c, *_ = env
+    e = make_plan(c)
+    u, trip = API + '/events/', '2022/2022-06_trip'
+    party, april, may = (e[k]['id'] for k in ('2022/2022-06-19_unnamed', '2022/2022-04_misc', '2022/2022-05_misc'))
+    patch = lambda x, **b: c.patch(u + x, headers=H, json=b).json()  # noqa: E731
+    k = c.get(u + may).json()['photos'][0]['n']
+    c.post(API + '/files', headers=H, json={'files': [k], 'excluded': True})
+    assert patch(party, folder=trip)['id'] == party
+    assert patch(april, folder=trip, status='skipped')['id'] == april  # skipped: not merged
+    r = patch(may, folder=trip, status='approved')  # joins an event still to be reviewed: not approved
+    assert (r['id'], r['status'], r['files'], r['kept'], r['start']) == (party, 'pending', 28, 27, '2022-05-09')
+    assert patch(april, status='pending')['files'] == 29  # no longer skipped: merged
+    ids = [v['id'] for v in c.get(API).json()['events'] if v['folder'] == trip]
+    assert ids == [party] and c.get(u + may).status_code == 404
+    assert len(state.Import(config.load(), 'sample').by_event[party]) == 29
+
+
+def test_same_name_in_older_versions(env):
+    c, *_ = env
+    e = make_plan(c)
+    i = state.Import(config.load(), 'sample')
+    a, b, d = (e[k]['id'] for k in ('2022/2022-06-19_unnamed', '2022/2022-04_misc', '2022/2022-05_misc'))
+    i.decisions['events'] = {a: {'folder': '2022/t'}, b: {'folder': '2022/t'}, d: {'folder': '2022/t', 'status': 'approved'}}
+    state.write_json(i.path('decisions.json'), i.decisions)
+    for _ in range(2):
+        i = state.Import(i.cfg, 'sample')
+        assert sorted(len(i.by_event[x]) for x in i.events if i.folder(x) == '2022/t') == [3, 26]  # different status: left apart
+        assert i.status(d) == 'approved'
+
+
 def test_folders_of_older_versions(env):
     c, *_ = env
     e = make_plan(c)

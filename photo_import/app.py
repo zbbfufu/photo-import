@@ -218,8 +218,7 @@ class EventChange(BaseModel):
 def change_event(name: str, e: str, c: EventChange):
     unlocked(name)
     i = open_import(name)
-    i.change_event(e, c.folder, c.status)
-    return event_summary(i, e)
+    return event_summary(i, i.change_event(e, c.folder, c.status))
 
 
 class FilesChange(BaseModel):

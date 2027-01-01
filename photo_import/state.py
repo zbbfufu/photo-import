@@ -8,9 +8,11 @@ import json
 import os
 import re
 import threading
+from datetime import datetime
 
 from .edits import find_pairs
 from .errors import AppError
+from .plan import day_of
 
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}$')
 STATUSES = ('pending', 'approved', 'skipped', 'imported')
@@ -105,7 +107,7 @@ class Import:
         for e, v in self.all_events().items():
             if e in moved and e in by_event:
                 by_event[e].sort(key=lambda i: (self.files[i]['date'], self.files[i]['source']))
-                days = [self.files[i]['date'][:10] for i in by_event[e] if self.files[i]['date']]
+                days = [day_of(datetime.fromisoformat(self.files[i]['date'])).isoformat() for i in by_event[e] if self.files[i]['date']]
                 v = dict(v, start=min(days, default=''), end=max(days, default=''))
             if e in by_event:
                 events[e] = v
@@ -130,6 +132,10 @@ class Import:
     def move(self, indices, folder):
         """Moves files to the event of `folder`; '' puts them back in the event proposed by the plan."""
         target = self.event_for(folder) if folder else None
+        self.assign(indices, target)
+        return target
+
+    def assign(self, indices, target):
         for i in indices:
             d = self.decisions['files'].setdefault(str(i), {})
             d.pop('folder', None)
@@ -140,17 +146,31 @@ class Import:
         for e in self.all_events().keys() - self.events.keys():  # emptied: must not come back approved
             self.decisions['events'].pop(e, None)
             self.decisions.get('created', {}).pop(e, None)
-        return target
+
+    def merge(self, e, same_status=False):
+        """Puts the files of `e` in the other event still to be imported that goes to the same folder, if any.
+
+        That event keeps its status: approving a few photos never approves others that were not reviewed.
+        """
+        if self.status(e) in ('pending', 'approved'):
+            for o in self.events:
+                if (o != e and self.folder(o) == self.folder(e) and self.status(o) in ('pending', 'approved')
+                        and (not same_status or self.status(o) == self.status(e))):
+                    self.assign(self.by_event[e], o)
+                    return o
+        return e
 
     def adopt_folders(self):
-        """Before 0.1.6 a move only gave a folder to the file, which stayed in its event."""
+        """Decisions of older versions: a move only gave a folder to the file (before 0.1.6), and events renamed
+        alike stayed apart (before 0.1.8)."""
         old = {}
         for i, d in self.decisions['files'].items():
             if d.get('folder') and self.status(self.files[int(i)]['event']) != 'imported':
                 old.setdefault(d['folder'], []).append(int(i))
         for folder, indices in old.items():
             self.move(indices, folder)
-        if old:
+        merged = [e for e in reversed(self.events) if self.decisions['events'].get(e, {}).get('folder') and self.merge(e, same_status=True) != e]
+        if old or merged:
             write_json(self.path('decisions.json'), self.decisions)
 
     def save_plan(self, files, events):
@@ -186,6 +206,7 @@ class Import:
         return d.get('folder') or self.folder(l['event'])
 
     def change_event(self, e, folder=None, status=None):
+        """Returns the id of the event, which is another one when it was merged."""
         with self.lock:
             if e not in self.events:
                 raise AppError('unknown_event')
@@ -201,7 +222,9 @@ class Import:
                     raise AppError('name_first')
                 d['status'] = status
             self.decisions['events'][e] = d
+            e = self.merge(e)
             write_json(self.path('decisions.json'), self.decisions)
+            return e
 
     def change_files(self, indices, excluded=None, folder=None):
         with self.lock:

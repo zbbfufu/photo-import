@@ -164,11 +164,13 @@ $('#close').onclick = () => $('#viewer').close(); $('#viewer').onclose = () => {
 async function goBack() { showOnly('#list'); view.event = null; await load(); }
 $('#back').onclick = attempt(goBack);
 const patch = body => api(url('events', view.event.id), 'PATCH', body);
-$('#rename').onsubmit = attempt(async () => { await patch({ folder: $('#folder').value }); await openEvent(view.event.id, true); });
+$('#rename').onsubmit = attempt(async () => { const id = view.event.id, e = await patch({ folder: $('#folder').value }); await openEvent(e.id, e.id === id); merged(id, e); });
+// Renamed like another event: both are now one.
+const merged = (id, e) => { if (e.id !== id) say(() => t('merged.' + e.status, { files: plural('files', e.files), folder: e.folder })); };
 const setStatus = s => attempt(async () => { // a name typed but not saved yet is taken into account
   const status = view.event.status === s ? 'pending' : s;
-  await patch($('#folder').value !== view.event.folder ? { folder: $('#folder').value, status } : { status });
-  await goBack();
+  const id = view.event.id, e = await patch($('#folder').value !== view.event.folder ? { folder: $('#folder').value, status } : { status });
+  await goBack(); merged(id, e);
 });
 $('#approve').onclick = setStatus('approved'); $('#skip').onclick = setStatus('skipped');
 const changeFiles = body => attempt(async () => { await api(url('files'), 'POST', { files: [...view.selected], ...body() }); await openEvent(view.event.id, true); });
