@@ -26,6 +26,7 @@ $('#language').onclick = () => { lang = lang === 'en' ? 'fr' : 'en'; localStorag
 const errorText = e => texts.en['error.' + e.code] ? t('error.' + e.code, e.params) : e.detail || e.message;
 function showMessage() { const m = $('#message'), x = view.message; m.textContent = x ? x.text() : ''; m.classList.toggle('error', !!x?.error); m.hidden = !x; }
 function say(text, error) { view.message = text && { text, error }; showMessage(); }
+$('#message').onclick = () => say(null);
 const fail = e => say(() => errorText(e), true);
 async function api(u, method = 'GET', body) {
   const r = await fetch(u, { method, headers: { 'X-Photo-Import': '1', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -145,7 +146,7 @@ function showEvent() {
       const from = ev.shiftKey && view.last !== null ? view.last : k;  // Shift: select a range
       const boxes = document.querySelectorAll('#grid input');
       for (let x = Math.min(from, k); x <= Math.max(from, k); x++) { boxes[x].checked = c.checked; view.selected[c.checked ? 'add' : 'delete'](e.photos[x].n); }
-      view.last = k; showSelection();
+      view.last = k; say(null); showSelection();
     };
     const n = note(p);
     return el('figure', { className: p.excluded ? 'excluded' : '' }, el('button', { onclick: () => enlarge(p), ariaLabel: t('photo.enlarge', p) }, thumbnail(p.n, p.name)), el('label', {}, c),
