@@ -90,7 +90,7 @@ function showEvent() {
     };
     const n = note(p);
     return el('figure', { className: p.excluded ? 'excluded' : '' }, el('button', { onclick: () => enlarge(p), ariaLabel: t('photo.enlarge', p) }, thumbnail(p.n, p.name)), el('label', {}, c),
-      el('figcaption', { textContent: `${p.video ? '▶ ' : ''}${p.date.slice(0, 16)}${p.partner ? ' · ' + t('photo.partner') : ''}${n ? ' · ' + n : ''}` }));
+      el('figcaption', {}, el('b', { textContent: p.name }), `${p.video ? '▶ ' : ''}${p.date.slice(0, 16)}${p.partner ? ' · ' + t('photo.partner') : ''}${n ? ' · ' + n : ''}`));
   }));
   showSelection();
 }
