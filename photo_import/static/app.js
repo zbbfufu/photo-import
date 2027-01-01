@@ -74,6 +74,19 @@ async function openEdits() {
   showOnly('#edits'); showEdits(); scrollTo(0, 0);
   if (view.edits.some(p => !p.original.kind)) { await api(url('edits', 'compare'), 'POST'); follow(); }
 }
+// Both versions are stacked at the same place: the original shows as long as the photo is held.
+function holdToCompare(p) {
+  const image = (n, name, className) => el('img', { src: url('image', n, 'preview'), alt: name, className, draggable: false });
+  const b = el('button', { className: 'hold', autofocus: true }, image(p.n, p.name, 'edited'), image(p.original.n, p.original.name, 'original'),
+    el('span', { className: 'edited', textContent: t('edits.hold') }), el('span', { className: 'original', textContent: t('edits.original') }));
+  const show = on => b.classList.toggle('held', on);
+  b.onpointerdown = ev => { if (ev.button === 0 && ev.isPrimary) { b.setPointerCapture(ev.pointerId); show(true); } };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = b.onblur = () => show(false);
+  b.onkeydown = ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); show(true); } };
+  b.onkeyup = () => show(false);
+  b.oncontextmenu = ev => ev.preventDefault();  // a long press opens the image menu on phones
+  return b;
+}
 const shownEdits = () => view.edits.filter(p => !view.kind || p.original.kind === view.kind);
 async function decide(list, excluded) { await api(url('files'), 'POST', { files: list, excluded }); view.edits = await api(url('edits')); showEdits(); }
 function side(p, n, title, caption, state, action) {
@@ -132,9 +145,7 @@ function showEvent() {
 }
 function showSelection() { const n = view.selected.size; $('#selection').hidden = !n; $('#selection b').textContent = plural('selected', n); }
 function enlarge(p) {
-  const big = (n, name, caption) => el('figure', {}, el('img', { src: url('image', n, 'preview'), alt: name }), el('figcaption', { textContent: caption }));
-  $('#viewer div').classList.toggle('pair', !!p.original);
-  if (p.original) $('#viewer div').replaceChildren(big(p.original.n, p.original.name, t('edits.original')), big(p.n, p.name, t('edits.edited')));
+  if (p.original) $('#viewer div').replaceChildren(holdToCompare(p));
   else $('#viewer div').replaceChildren(p.video ? el('video', { src: url('original', p.n), controls: true, autoplay: true }) : el('img', { src: url('image', p.n, 'preview'), alt: p.name }));
   $('#viewer p').textContent = `${p.name} · ${p.date}`; $('#viewer').showModal();
 }

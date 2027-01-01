@@ -34,8 +34,10 @@ html:has(dialog[open]){overflow:hidden}
 dialog{border:0;margin:0;padding:.6rem;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;background:#111;color:#eee;overflow:hidden}
 dialog[open]{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);gap:.5rem}
 #close{justify-self:end;color:#eee;background:#333}
-dialog div{display:grid;gap:.6rem;grid-template:minmax(0,1fr)/minmax(0,1fr)}dialog div.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog div{display:grid;gap:.6rem;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 dialog img,dialog video{width:100%;height:100%;min-height:0;object-fit:contain}
-dialog figure{background:none;border:0;border-radius:0;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}dialog figcaption{color:#ddd;font-size:.95rem;text-align:center}
 dialog p{margin:0;text-align:center;overflow-wrap:anywhere;font-size:.9rem}
-@media(orientation:portrait) and (max-width:700px){dialog div.pair{grid-template:repeat(2,minmax(0,1fr))/minmax(0,1fr)}}
+.hold{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);gap:.4rem;padding:0;border:0;border-radius:0;background:none;color:#ddd;font-size:.95rem;text-align:center;cursor:pointer;touch-action:pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hold img{grid-area:1/1;pointer-events:none}.hold span{grid-area:2/1}
+.hold:not(.held) .original,.hold.held .edited{visibility:hidden}
+.hold:focus-visible{outline:0}
