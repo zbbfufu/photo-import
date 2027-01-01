@@ -12,8 +12,8 @@ LOCATIONS = {
 }
 # Words used in the names of the folders proposed in the library.
 LABELS = {
-    'LABEL_MISC': 'misc',           # 2024/2024-Q1_misc
-    'LABEL_TO_SORT': 'to_sort',     # 2024/2024-Q1_misc/to_sort
+    'LABEL_MISC': 'misc',           # 2024/2024-01_misc
+    'LABEL_TO_SORT': 'to_sort',     # 2024/2024-01_misc/to_sort
     'LABEL_UNNAMED': 'unnamed',     # 2024/2024-05-01_unnamed
     'LABEL_UNDATED': 'undated',     # 2024/undated
     'LABEL_NO_YEAR': 'no_year',     # no_year/undated

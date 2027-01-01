@@ -47,7 +47,7 @@ def env(tmp_path, monkeypatch):
     media('Corbeille', 'z.jpg', b'trash', T0)
     write(photos / '2012/2012-05-12_13_week-end/renamed.jpg', b'same')
     write(photos / '2022/2022-Q1_misc/20220301_101010.mp4', b'muchbigger')
-    write(photos / '2022/2022-Q2_misc/NEW.jpg', b'other')
+    write(photos / '2022/2022-05_misc/NEW.jpg', b'other')
     for v in ('imports', 'state', 'thumbnails'):
         monkeypatch.setenv(v.upper(), str(work / v))
     monkeypatch.setenv('PHOTOS', str(photos))
@@ -83,8 +83,9 @@ def test_plan(env):
     before = content(photos)
     e = make_plan(c)
     assert e['2022/2022-06-19_unnamed']['files'] == 25
-    assert e['2022/2022-Q2_misc']['files'] == 4
-    assert e['2022/2022-Q1_misc/to_sort']['files'] == 1
+    assert e['2022/2022-04_misc']['files'] == 1  # one folder per month
+    assert e['2022/2022-05_misc']['files'] == 3
+    assert e['2022/2022-03_misc/to_sort']['files'] == 1
     assert e['2012/2012-05-12_13_week-end']['files'] == 1
     assert (e['2022/undated']['files'], e['2022/undated']['kept']) == (1, 0)
     assert c.get(API).json()['left_out'] == {'already_in_library': 1, 'compressed_version': 1, 'video_in_photo': 1}
@@ -98,7 +99,8 @@ def test_labels(env, monkeypatch):
     importlib.reload(app)
     c = TestClient(app.app)
     e = make_plan(c)
-    assert set(e) == {'2012/2012-05-12_13_week-end', '2022/2022-06-19_a_nommer', '2022/2022-Q2_divers', '2022/2022-Q1_divers/a_trier', '2022/a_dater'}
+    assert set(e) == {'2012/2012-05-12_13_week-end', '2022/2022-06-19_a_nommer', '2022/2022-04_divers',
+                      '2022/2022-05_divers', '2022/2022-03_divers/a_trier', '2022/a_dater'}
     r = c.patch(f'{API}/events/{e["2022/2022-06-19_a_nommer"]["id"]}', headers=H, json={'status': 'approved'})
     assert (r.status_code, r.json()['code']) == (409, 'name_first')
 
@@ -106,13 +108,14 @@ def test_labels(env, monkeypatch):
 def test_ingest_and_registry(env):
     c, photos, work, _ = env
     e = make_plan(c)
-    party, misc, to_sort = (e[k]['id'] for k in ('2022/2022-06-19_unnamed', '2022/2022-Q2_misc', '2022/2022-Q1_misc/to_sort'))
+    party, april, misc, to_sort = (e[k]['id'] for k in ('2022/2022-06-19_unnamed', '2022/2022-04_misc', '2022/2022-05_misc', '2022/2022-03_misc/to_sort'))
     u = API + '/events/'
     assert c.patch(u + party, headers=H, json={'status': 'approved'}).status_code == 409  # not named yet
     for bad in ('../x/y', '2022/../../etc', '2022', '/etc/passwd', '2022/.cache', '2022/a:b', '2022/a/../b'):
         assert c.patch(u + party, headers=H, json={'folder': bad}).status_code == 409, bad
     assert c.patch(u + party, headers=H, json={'folder': '2022/2022-06-19_pool', 'status': 'approved'}).status_code == 200
-    c.patch(u + misc, headers=H, json={'status': 'approved'})
+    for x in (april, misc):
+        c.patch(u + x, headers=H, json={'status': 'approved'})
     c.patch(u + to_sort, headers=H, json={'status': 'skipped'})
     ph = c.get(u + party).json()['photos']
     c.post(API + '/files', headers=H, json={'files': [ph[0]['n']], 'excluded': True})
@@ -123,11 +126,11 @@ def test_ingest_and_registry(env):
     before = content(photos)
     c.post(API + '/ingest', headers=H)
     s = wait(c)['summary']
-    assert (s['copied'], s['excluded'], s['renamed'], s['events']) == (28, 1, 1, 3)
+    assert (s['copied'], s['excluded'], s['renamed'], s['events']) == (28, 1, 1, 4)
     after = content(photos)
     assert all(after[k] == v for k, v in before.items())
     assert len(after) == len(before) + 28
-    assert after['2022/2022-06-19_pool/games/a1.jpg'] == b'x1' and after['2022/2022-Q2_misc/new_2.jpg'] == b'new'
+    assert after['2022/2022-06-19_pool/games/a1.jpg'] == b'x1' and after['2022/2022-05_misc/new_2.jpg'] == b'new'
     assert (photos / '2022/2022-06-19_pool/a3.jpg').stat().st_mtime == T0 + 3
     assert c.patch(u + party, headers=H, json={'status': 'pending'}).status_code == 409
     assert c.post(API + '/plan', headers=H).status_code == 200  # refused by the task
@@ -141,7 +144,7 @@ def test_ingest_and_registry(env):
 def test_move_creates_an_event(env):
     c, photos, work, _ = env
     e = make_plan(c)
-    party, misc = e['2022/2022-06-19_unnamed'], e['2022/2022-Q2_misc']
+    party, misc = e['2022/2022-06-19_unnamed'], e['2022/2022-05_misc']
     u, trip = API + '/events/', '2022/2022-06-19_trip'
     events = lambda: {v['folder']: v for v in c.get(API).json()['events']}  # noqa: E731
     move = lambda files, folder: c.post(API + '/files', headers=H, json={'files': files, 'folder': folder})  # noqa: E731
@@ -152,9 +155,9 @@ def test_move_creates_an_event(env):
     # The same folder again, from another event: joins the event instead of creating a second one.
     other = [p['n'] for p in c.get(u + misc['id']).json()['photos']]
     assert move(other, trip).json()['id'] == new['id']
-    assert misc['folder'] not in events() and events()[trip]['files'] == 7  # emptied events are not listed
+    assert misc['folder'] not in events() and events()[trip]['files'] == 6  # emptied events are not listed
     assert [p['date'] for p in c.get(u + new['id']).json()['photos']] == sorted(p['date'] for p in c.get(u + new['id']).json()['photos'])
-    assert len(state.Import(config.load(), 'sample').by_event[new['id']]) == 7  # kept after a restart
+    assert len(state.Import(config.load(), 'sample').by_event[new['id']]) == 6  # kept after a restart
     move(other, '')  # back to the proposed event
     assert events()[misc['folder']] == misc and events()[trip]['files'] == 3
     move(ph[:3], party['folder'])

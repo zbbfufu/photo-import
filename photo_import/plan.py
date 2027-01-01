@@ -316,7 +316,7 @@ def build(takeout, cfg, hashes, registry=(), threshold=20, step=lambda code: Non
     misc = cfg.label_misc
     for e in sorted(rest, key=lambda e: e['ts']):
         y = e['day'].year
-        t = f'{y}-Q{(e["day"].month + 2) // 3}_{misc}'
+        t = f'{y}-{e["day"].month:02}_{misc}'
         t = next((x for x in (f'{y}_{misc}', f'{y}-{misc}') if f'{y}/{x}' in lib_folders), t)  # existing yearly folder
         if to_sort(e):
             groups.setdefault(f'{y}/{t}/{cfg.label_to_sort}', ('to_sort', []))[1].append(e)
