@@ -138,7 +138,7 @@ function enlarge(p) {
   else $('#viewer div').replaceChildren(p.video ? el('video', { src: url('original', p.n), controls: true, autoplay: true }) : el('img', { src: url('image', p.n, 'preview'), alt: p.name }));
   $('#viewer p').textContent = `${p.name} · ${p.date}`; $('#viewer').showModal();
 }
-$('#close').onclick = () => $('#viewer').close(); $('#viewer').onclose = () => $('#viewer div').replaceChildren();
+$('#close').onclick = () => $('#viewer').close(); $('#viewer').onclose = () => { if (!$('#viewer').open) $('#viewer div').replaceChildren(); };  // the event can come after another photo was opened
 async function goBack() { showOnly('#list'); view.event = null; await load(); }
 $('#back').onclick = attempt(goBack);
 const patch = body => api(url('events', view.event.id), 'PATCH', body);

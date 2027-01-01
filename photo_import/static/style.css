@@ -23,7 +23,6 @@ figure>button{border:0;border-radius:0;padding:0;width:100%;height:150px;display
 figure label{position:absolute;top:0;left:0;padding:.55rem;cursor:pointer}figure input{width:1.3rem;height:1.3rem;min-height:0;accent-color:var(--accent);display:block}
 figcaption{padding:.3rem .5rem;font-size:.78rem;color:var(--soft);overflow-wrap:anywhere}.excluded>button{opacity:.3}.excluded figcaption{text-decoration:line-through}
 .none{padding:.5rem;font-size:.8rem;overflow-wrap:anywhere}
-dialog{border:0;padding:1rem;width:96vw;height:94vh;max-width:none;max-height:none;background:#111;color:#eee}dialog div{height:calc(100% - 3rem);display:grid;place-items:center}dialog img,dialog video{max-width:100%;max-height:80vh}dialog p{margin:.3rem;text-align:center}#close{position:absolute;right:1rem;top:1rem;color:#eee;background:#333;z-index:1}
 #language{border:0;background:none;color:var(--soft);font-size:.8rem;min-height:2rem;padding:.2rem .5rem}
 figcaption b{display:block;color:light-dark(#222,#e6e6e6);font-weight:500}
 #open-edits{margin:.6rem 0 0}
@@ -31,5 +30,12 @@ figcaption b{display:block;color:light-dark(#222,#e6e6e6);font-weight:500}
 article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.5rem}article p{margin:0 0 .4rem;font-size:.85rem;color:var(--soft);overflow-wrap:anywhere}
 article div{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}article figure{display:flex;flex-direction:column}article figure>button:first-child,article img{height:210px}article img{object-fit:contain}
 figure .choice{height:auto;min-height:2.3rem;margin-top:auto;padding:.4rem .5rem;font-size:.82rem;background:none;border-top:1px solid var(--line);opacity:1;text-align:center}button.choice[aria-pressed=true]{color:var(--accent);font-weight:600}
-dialog div.pair{grid-template-columns:1fr 1fr;gap:1rem}dialog .pair figure{background:none;border:0;text-align:center;overflow:visible}dialog .pair img{width:auto;height:auto;max-width:100%;max-height:78vh;margin:auto;object-fit:contain}dialog figcaption{color:#ddd;font-size:.95rem}
-@media(max-width:600px) and (orientation:portrait){dialog div.pair{grid-template-columns:1fr}dialog .pair img{max-height:38vh}}
+html:has(dialog[open]){overflow:hidden}
+dialog{border:0;margin:0;padding:.6rem;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;background:#111;color:#eee;overflow:hidden}
+dialog[open]{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);gap:.5rem}
+#close{justify-self:end;color:#eee;background:#333}
+dialog div{display:grid;gap:.6rem;grid-template:minmax(0,1fr)/minmax(0,1fr)}dialog div.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog img,dialog video{width:100%;height:100%;min-height:0;object-fit:contain}
+dialog figure{background:none;border:0;border-radius:0;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}dialog figcaption{color:#ddd;font-size:.95rem;text-align:center}
+dialog p{margin:0;text-align:center;overflow-wrap:anywhere;font-size:.9rem}
+@media(orientation:portrait) and (max-width:700px){dialog div.pair{grid-template:repeat(2,minmax(0,1fr))/minmax(0,1fr)}}
