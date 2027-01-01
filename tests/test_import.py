@@ -117,10 +117,13 @@ def test_ingest_and_registry(env):
     ph = c.get(u + party).json()['photos']
     c.post(API + '/files', headers=H, json={'files': [ph[0]['n']], 'excluded': True})
     c.post(API + '/files', headers=H, json={'files': [ph[1]['n']], 'folder': '2022/2022-06-19_pool/games'})
+    games = next(e for e in c.get(API).json()['events'] if e['folder'] == '2022/2022-06-19_pool/games')
+    assert (games['status'], games['files']) == ('pending', 1)
+    c.patch(u + games['id'], headers=H, json={'status': 'approved'})
     before = content(photos)
     c.post(API + '/ingest', headers=H)
     s = wait(c)['summary']
-    assert (s['copied'], s['excluded'], s['renamed'], s['events']) == (28, 1, 1, 2)
+    assert (s['copied'], s['excluded'], s['renamed'], s['events']) == (28, 1, 1, 3)
     after = content(photos)
     assert all(after[k] == v for k, v in before.items())
     assert len(after) == len(before) + 28
@@ -133,6 +136,44 @@ def test_ingest_and_registry(env):
     (photos / '2022/2022-06-19_pool/a3.jpg').unlink()
     (work / 'imports/sample').rename(work / 'imports/next')
     assert set(make_plan(c, '/api/imports/next')) == {'2022/undated', '2012/2012-05-12_13_week-end'}
+
+
+def test_move_creates_an_event(env):
+    c, photos, work, _ = env
+    e = make_plan(c)
+    party, misc = e['2022/2022-06-19_unnamed'], e['2022/2022-Q2_misc']
+    u, trip = API + '/events/', '2022/2022-06-19_trip'
+    events = lambda: {v['folder']: v for v in c.get(API).json()['events']}  # noqa: E731
+    move = lambda files, folder: c.post(API + '/files', headers=H, json={'files': files, 'folder': folder})  # noqa: E731
+    ph = [p['n'] for p in c.get(u + party['id']).json()['photos']]
+    new = move(ph[:3], trip).json()
+    assert (new['folder'], new['status'], new['files'], new['start']) == (trip, 'pending', 3, '2022-06-19')
+    assert events()[party['folder']]['files'] == 22
+    # The same folder again, from another event: joins the event instead of creating a second one.
+    other = [p['n'] for p in c.get(u + misc['id']).json()['photos']]
+    assert move(other, trip).json()['id'] == new['id']
+    assert misc['folder'] not in events() and events()[trip]['files'] == 7  # emptied events are not listed
+    assert [p['date'] for p in c.get(u + new['id']).json()['photos']] == sorted(p['date'] for p in c.get(u + new['id']).json()['photos'])
+    assert len(state.Import(config.load(), 'sample').by_event[new['id']]) == 7  # kept after a restart
+    move(other, '')  # back to the proposed event
+    assert events()[misc['folder']] == misc and events()[trip]['files'] == 3
+    move(ph[:3], party['folder'])
+    assert events() == {v['folder']: v for v in e.values()}
+    assert not state.Import(config.load(), 'sample').decisions['created']
+
+
+def test_folders_of_older_versions(env):
+    c, *_ = env
+    e = make_plan(c)
+    i = state.Import(config.load(), 'sample')
+    k = i.by_event[e['2022/2022-06-19_unnamed']['id']][:2]
+    i.decisions['files'] = {str(n): {'excluded': False, 'folder': '2022/2022-06-19_trip'} for n in k}
+    state.write_json(i.path('decisions.json'), i.decisions)
+    for _ in range(2):
+        i = state.Import(i.cfg, 'sample')
+        created, = i.decisions['created']
+        assert i.by_event[created] == k and i.destination(k[0]) == '2022/2022-06-19_trip'
+        assert len(i.by_event[e['2022/2022-06-19_unnamed']['id']]) == 23
 
 
 def approved(env):

@@ -231,8 +231,9 @@ class FilesChange(BaseModel):
 @app.post('/api/imports/{name}/files')
 def change_files(name: str, c: FilesChange):
     unlocked(name)
-    open_import(name).change_files(c.files, c.excluded, c.folder)
-    return {}
+    i = open_import(name)
+    e = i.change_files(c.files, c.excluded, c.folder)
+    return event_summary(i, e) if e else {}
 
 
 @app.post('/api/imports/{name}/ingest')

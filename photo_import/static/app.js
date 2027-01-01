@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], kind: '', newestFirst: localStorage.getItem('order') === 'newest' };
+const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], folders: [], kind: '', newestFirst: localStorage.getItem('order') === 'newest' };
 const KINDS = ['same', 'retouched', 'rotated', 'cropped', 'unknown'];
 const STATUSES = ['pending', 'approved', 'skipped', 'imported'];
 const el = (t, props = {}, ...children) => { const e = Object.assign(document.createElement(t), props); e.append(...children); return e; };
@@ -36,9 +36,15 @@ async function api(u, method = 'GET', body) {
 const attempt = fn => async ev => { ev?.preventDefault?.(); try { say(null); await fn(ev); } catch (e) { fail(e); } };
 const thumbnail = (n, alt) => { const i = el('img', { src: url('image', n, 'thumbnail'), loading: 'lazy', alt }); i.onerror = () => i.replaceWith(el('span', { className: 'none', textContent: alt || t('no_preview') })); return i; };
 
+// Completion: the folders of the library and those of the events still to be imported.
+async function suggestFolders(d) {
+  const open = (d || await api(url())).events.filter(e => e.status === 'pending' || e.status === 'approved').map(e => e.folder);
+  $('#folders').replaceChildren(...[...new Set([...view.folders, ...open])].sort().map(value => el('option', { value })));
+}
 async function load() {
   const [d, edits] = await Promise.all([api(url()), api(url('edits'))]);
   view.edits = edits; view.events = d.events; view.planned = d.planned; view.leftOut = d.left_out;
+  await suggestFolders(d);
   showList();
 }
 // Undated events stay at the end in both orders.
@@ -166,10 +172,18 @@ const setStatus = s => attempt(async () => { // a name typed but not saved yet i
 $('#approve').onclick = setStatus('approved'); $('#skip').onclick = setStatus('skipped');
 const changeFiles = body => attempt(async () => { await api(url('files'), 'POST', { files: [...view.selected], ...body() }); await openEvent(view.event.id, true); });
 $('#exclude').onclick = changeFiles(() => ({ excluded: true })); $('#include').onclick = changeFiles(() => ({ excluded: false }));
-$('#move').onclick = changeFiles(() => ({ folder: $('#other').value, excluded: false })); $('#deselect').onclick = attempt(() => openEvent(view.event.id, true));
+$('#move').onclick = attempt(async () => {
+  const files = [...view.selected], all = files.length === view.event.photos.length, folder = $('#other').value.trim();
+  if (!folder) return $('#other').focus();
+  const e = await api(url('files'), 'POST', { files, folder, excluded: false });
+  $('#other').value = '';
+  if (all && e.id !== view.event.id) await goBack(); else { await openEvent(view.event.id, true); await suggestFolders(); }
+  say(() => t('moved.' + e.status, { files: plural('files', files.length), folder: e.folder }));
+});
+$('#deselect').onclick = attempt(() => openEvent(view.event.id, true));
 $('#imports').onchange = attempt(async () => { view.name = $('#imports').value; await goBack(); });
 $('#plan').onclick = attempt(async () => {
-  if (view.events.some(e => e.status !== 'pending' || e.folder !== e.proposed) && !confirm(t('plan.confirm'))) return;
+  if (view.events.some(e => e.status !== 'pending' || e.folder !== e.proposed || e.type === 'created') && !confirm(t('plan.confirm'))) return;
   await api(url('plan'), 'POST'); follow();
 });
 $('#ingest').onclick = attempt(async () => {
@@ -197,7 +211,7 @@ attempt(async () => {
   await Promise.all(Object.keys(LOCALES).map(async l => { texts[l] = await api(`/static/${l}.json`); }));
   translate();
   const l = await api('/api/imports');
-  $('#folders').replaceChildren(...(await api('/api/folders')).map(d => el('option', { value: d })));
+  view.folders = await api('/api/folders');
   if (!l.length) return say(() => t('empty'));
   $('#imports').replaceChildren(...l.map(i => el('option', { value: i.name, textContent: i.name }))); view.name = l[0].name;
   await load(); follow();

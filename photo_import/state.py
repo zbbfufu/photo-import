@@ -68,7 +68,7 @@ class Import:
         self.dir = os.path.join(cfg.state, 'imports', name)
         os.makedirs(self.dir, exist_ok=True)
         self.lock = threading.RLock()
-        self.events, self.files, self.decisions = {}, [], {'events': {}, 'files': {}}
+        self.proposed, self.files, self.decisions = {}, [], {'events': {}, 'files': {}}
         self.load()
 
     def path(self, n):
@@ -76,21 +76,82 @@ class Import:
 
     @property
     def planned(self):
-        return bool(self.events) or os.path.exists(self.path('plan.json'))
+        return bool(self.proposed) or os.path.exists(self.path('plan.json'))
 
     def load(self):
         if os.path.exists(self.path('plan.json')):
             with open(self.path('plan.json'), encoding='utf-8') as f:
                 p = json.load(f)
-            self.files, self.events = p['files'], {e['id']: e for e in p['events']}
+            self.files, self.proposed = p['files'], {e['id']: e for e in p['events']}
         if os.path.exists(self.path('decisions.json')):
             with open(self.path('decisions.json'), encoding='utf-8') as f:
                 self.decisions = json.load(f)
-        self.by_event = {}
-        for i, l in enumerate(self.files):
-            if l['event']:
-                self.by_event.setdefault(l['event'], []).append(i)
+        self.home = [l['event'] for l in self.files]  # event proposed by the plan; l['event'] is the current one
+        self.arrange()
+        self.adopt_folders()
         self.originals = find_pairs(self.files)  # {edited version: original}
+
+    def arrange(self):
+        """Applies the moves: `events` holds the proposed and created events that have at least one file."""
+        moved, by_event = set(), {}
+        for i, home in enumerate(self.home):
+            if home:
+                e = self.decisions['files'].get(str(i), {}).get('event') or home
+                if e != home:
+                    moved |= {e, home}
+                self.files[i]['event'] = e
+                by_event.setdefault(e, []).append(i)
+        events = {}
+        for e, v in self.all_events().items():
+            if e in moved and e in by_event:
+                by_event[e].sort(key=lambda i: (self.files[i]['date'], self.files[i]['source']))
+                days = [self.files[i]['date'][:10] for i in by_event[e] if self.files[i]['date']]
+                v = dict(v, start=min(days, default=''), end=max(days, default=''))
+            if e in by_event:
+                events[e] = v
+        self.by_event, self.events = by_event, events
+
+    def all_events(self):
+        return self.proposed | {e: dict(id=e, type='created', start='', end='', folder=d, albums=[], people=[], gps=None)
+                                for e, d in self.decisions.get('created', {}).items()}
+
+    def event_for(self, folder):
+        """The event still to be imported that goes to `folder`, created when there is none."""
+        everything = self.all_events()
+        for e, v in everything.items():
+            if (self.decisions['events'].get(e, {}).get('folder') or v['folder']) == folder and self.status(e) in ('pending', 'approved'):
+                return e
+        k = 1
+        while f'N{k:04}' in everything:
+            k += 1
+        self.decisions.setdefault('created', {})[f'N{k:04}'] = folder
+        return f'N{k:04}'
+
+    def move(self, indices, folder):
+        """Moves files to the event of `folder`; '' puts them back in the event proposed by the plan."""
+        target = self.event_for(folder) if folder else None
+        for i in indices:
+            d = self.decisions['files'].setdefault(str(i), {})
+            d.pop('folder', None)
+            d.pop('event', None)
+            if target and target != self.home[i]:
+                d['event'] = target
+        self.arrange()
+        for e in self.all_events().keys() - self.events.keys():  # emptied: must not come back approved
+            self.decisions['events'].pop(e, None)
+            self.decisions.get('created', {}).pop(e, None)
+        return target
+
+    def adopt_folders(self):
+        """Before 0.1.6 a move only gave a folder to the file, which stayed in its event."""
+        old = {}
+        for i, d in self.decisions['files'].items():
+            if d.get('folder') and self.status(self.files[int(i)]['event']) != 'imported':
+                old.setdefault(d['folder'], []).append(int(i))
+        for folder, indices in old.items():
+            self.move(indices, folder)
+        if old:
+            write_json(self.path('decisions.json'), self.decisions)
 
     def save_plan(self, files, events):
         with self.lock:
@@ -150,13 +211,14 @@ class Import:
                     raise AppError('unknown_file')
                 if self.status(self.files[i]['event']) == 'imported':
                     raise AppError('event_imported')
-            for i in indices:
-                d = self.decisions['files'].setdefault(str(i), {})
-                if excluded is not None:
-                    d['excluded'] = excluded
-                if folder is not None:  # '': back to the folder of the event
-                    d['folder'] = folder
+            if folder == '' and any(self.status(self.home[i]) == 'imported' for i in indices):
+                raise AppError('event_imported')
+            if excluded is not None:
+                for i in indices:
+                    self.decisions['files'].setdefault(str(i), {})['excluded'] = excluded
+            target = self.move(indices, folder) if folder is not None else None
             write_json(self.path('decisions.json'), self.decisions)
+            return target
 
     def mark_imported(self, e):
         with self.lock:
