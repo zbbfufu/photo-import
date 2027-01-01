@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], folders: [], kind: '', newestFirst: localStorage.getItem('order') === 'newest' };
+const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], folders: [], known: [], kind: '', newestFirst: localStorage.getItem('order') === 'newest' };
 const KINDS = ['same', 'retouched', 'rotated', 'cropped', 'unknown'];
 const STATUSES = ['pending', 'approved', 'skipped', 'imported'];
 const el = (t, props = {}, ...children) => { const e = Object.assign(document.createElement(t), props); e.append(...children); return e; };
@@ -37,15 +37,35 @@ async function api(u, method = 'GET', body) {
 const attempt = fn => async ev => { ev?.preventDefault?.(); try { say(null); await fn(ev); } catch (e) { fail(e); } };
 const thumbnail = (n, alt) => { const i = el('img', { src: url('image', n, 'thumbnail'), loading: 'lazy', alt }); i.onerror = () => i.replaceWith(el('span', { className: 'none', textContent: alt || t('no_preview') })); return i; };
 
-// Completion: the folders of the library and those of the events still to be imported.
-async function suggestFolders(d) {
+// Suggestions: the folders of the library and those of the events still to be imported, nearest in time first. Not a
+// <datalist>: on phones the browser unrolls it whole, over the keyboard.
+async function loadFolders(d) {
   const open = (d || await api(url())).events.filter(e => e.status === 'pending' || e.status === 'approved').map(e => e.folder);
-  $('#folders').replaceChildren(...[...new Set([...view.folders, ...open])].sort().map(value => el('option', { value })));
+  view.known = [...new Set([...view.folders, ...open])].sort();
 }
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function folderTime(f) { const m = f.match(/(\d{4})-(\d\d)(?:-(\d\d))?/), y = f.match(/^\d{4}/); return m ? Date.UTC(m[1], m[2] - 1, m[3] || 15) : y ? Date.UTC(y[0], 6) : 0; }
+function suggestions(input, box, day, onFocus) {
+  const show = () => {
+    const words = plain(input.value).split(/[\s_]+/).filter(Boolean), at = Date.parse(day() || '') || 0;
+    const found = view.known.filter(f => f !== view.event.folder && f !== input.value && words.every(w => plain(f).includes(w)))
+      .map(f => [Math.abs(folderTime(f) - at), f]).sort((a, b) => a[0] - b[0]).slice(0, 8);
+    box.replaceChildren(...found.map(([, f]) => el('button', { type: 'button', textContent: f, onclick: () => { input.value = f; box.hidden = true; } })));
+    box.hidden = !found.length; box.scrollTop = 0;
+  };
+  box.onpointerdown = ev => { if (ev.pointerType === 'mouse') ev.preventDefault(); };  // keeps the focus in the field
+  input.oninput = show; if (onFocus) input.onfocus = show;
+  for (const e of [input, box]) {
+    e.addEventListener('focusout', ev => { if (ev.relatedTarget !== input && !box.contains(ev.relatedTarget)) box.hidden = true; });
+    e.addEventListener('keydown', ev => { if (ev.key === 'Escape') box.hidden = true; });
+  }
+}
+suggestions($('#folder'), $('#folder-suggestions'), () => view.event.start, false);
+suggestions($('#other'), $('#other-suggestions'), () => view.event.photos.find(p => view.selected.has(p.n))?.date.slice(0, 10), true);
 async function load() {
   const [d, edits] = await Promise.all([api(url()), api(url('edits'))]);
   view.edits = edits; view.events = d.events; view.planned = d.planned; view.leftOut = d.left_out;
-  await suggestFolders(d);
+  await loadFolders(d);
   showList();
 }
 // Undated events stay at the end in both orders.
@@ -180,7 +200,7 @@ $('#move').onclick = attempt(async () => {
   if (!folder) return $('#other').focus();
   const e = await api(url('files'), 'POST', { files, folder, excluded: false });
   $('#other').value = '';
-  if (all && e.id !== view.event.id) await goBack(); else { await openEvent(view.event.id, true); await suggestFolders(); }
+  if (all && e.id !== view.event.id) await goBack(); else { await openEvent(view.event.id, true); await loadFolders(); }
   say(() => t('moved.' + e.status, { files: plural('files', files.length), folder: e.folder }));
 });
 $('#deselect').onclick = attempt(() => openEvent(view.event.id, true));

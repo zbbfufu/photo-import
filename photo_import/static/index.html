@@ -17,12 +17,11 @@
 <button id="back" data-i18n="back"></button>
 <h2></h2><p id="info"></p>
 <form id="rename"><label for="folder" data-i18n="folder.label"></label>
-<div class="row"><input id="folder" list="folders" autocomplete="off" spellcheck="false"><button data-i18n="folder.rename"></button></div></form>
+<div class="row"><input id="folder" autocomplete="off" spellcheck="false"><button data-i18n="folder.rename"></button></div><div id="folder-suggestions" class="suggestions" hidden></div></form>
 <div class="row"><button id="approve" class="primary"></button><button id="skip"></button></div>
 <div id="grid"></div>
 <div id="selection" hidden><b></b><button id="deselect" data-i18n="deselect"></button><button id="exclude" data-i18n="exclude"></button><button id="include" data-i18n="include"></button>
-<input id="other" list="folders" data-i18n-label="other_folder" data-i18n-placeholder="other_folder" autocomplete="off" spellcheck="false"><button id="move" data-i18n="move"></button></div></section>
+<div id="other-suggestions" class="suggestions" hidden></div><input id="other" data-i18n-label="other_folder" data-i18n-placeholder="other_folder" autocomplete="off" spellcheck="false"><button id="move" data-i18n="move"></button></div></section>
 </main>
-<datalist id="folders"></datalist>
 <dialog id="viewer"><button id="close" data-i18n-label="close">✕</button><div></div><p></p></dialog>
 <script src="/static/app.js"></script></body></html>
