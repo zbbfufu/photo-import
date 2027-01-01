@@ -9,6 +9,7 @@ import os
 import re
 import threading
 
+from .edits import find_pairs
 from .errors import AppError
 
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}$')
@@ -89,6 +90,7 @@ class Import:
         for i, l in enumerate(self.files):
             if l['event']:
                 self.by_event.setdefault(l['event'], []).append(i)
+        self.originals = find_pairs(self.files)  # {edited version: original}
 
     def save_plan(self, files, events):
         with self.lock:

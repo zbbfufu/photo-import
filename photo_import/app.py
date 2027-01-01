@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import config, ingest, plan, state, thumbnails
+from . import config, edits, ingest, plan, state, thumbnails
 from .errors import AppError
 
 CFG = config.load()
@@ -87,7 +87,7 @@ task = Task()
 
 
 def unlocked(name):
-    if task.info['active'] and task.info['import'] == name:
+    if task.info['active'] and task.info['import'] == name and task.info['kind'] != 'compare':
         raise AppError('import_locked')
 
 
@@ -160,6 +160,42 @@ def import_detail(name: str):
     return {'name': name, 'planned': i.planned, 'events': [event_summary(i, e) for e in i.events], 'left_out': left_out}
 
 
+def original_of(i, k):
+    """Original of an edited version, and what becomes of it: left out (with the reason), imported, excluded or to be imported."""
+    if k not in i.originals:
+        return None
+    n = i.originals[k]
+    l = i.files[n]
+    fate = l['reason'] if not l['event'] else 'imported' if i.status(l['event']) == 'imported' else 'excluded' if i.destination(n) is None else 'kept'
+    return {'n': n, 'name': l['name'], 'fate': fate, 'kind': edits.known_kind(CFG.thumbnails, i.files[k], l)}
+
+
+@app.get('/api/imports/{name}/edits')
+def edited_versions(name: str):
+    """Edited versions still to be decided: those of the events neither imported nor skipped."""
+    i = open_import(name)
+    return [{'n': k, 'name': i.files[k]['name'], 'date': i.files[k]['date'], 'bytes': i.files[k]['bytes'], 'folder': i.folder(i.files[k]['event']),
+             'event': i.files[k]['event'], 'excluded': i.destination(k) is None, 'original': original_of(i, k)}
+            for k in sorted(i.originals) if i.files[k]['event'] and i.status(i.files[k]['event']) in ('pending', 'approved')]
+
+
+@app.post('/api/imports/{name}/edits/compare')
+def compare_edits(name: str):
+    i = open_import(name)
+
+    def fn(t):
+        todo = [(i.files[k], i.files[n]) for k, n in i.originals.items() if i.files[k]['event']]
+        for start in range(0, len(todo), 2):  # two at a time: leaves room for the thumbnails of the page
+            if t.stop.is_set():
+                return {'stopped': 1}
+            t.info.update(done=start, total=len(todo))
+            for f in [thumbnails.pool.submit(edits.compare, i.source, CFG.thumbnails, e, o) for e, o in todo[start:start + 2]]:
+                f.result()
+        return {}
+    task.start('compare', name, fn)
+    return {}
+
+
 @app.get('/api/imports/{name}/events/{e}')
 def event_detail(name: str, e: str):
     i = open_import(name)
@@ -168,7 +204,7 @@ def event_detail(name: str, e: str):
     r = event_summary(i, e)
     r['photos'] = [dict({x: i.files[k][x] for x in ('name', 'date', 'reason', 'detail', 'partner')}, n=k,
                         video=thumbnails.is_video(i.files[k]['name']), excluded=i.destination(k) is None,
-                        folder=i.decisions['files'].get(str(k), {}).get('folder') or '')
+                        folder=i.decisions['files'].get(str(k), {}).get('folder') or '', original=original_of(i, k))
                    for k in i.by_event[e]]
     return r
 

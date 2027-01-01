@@ -1,6 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null };
+const view = { name: '', planned: null, leftOut: {}, events: [], event: null, filter: 'pending', selected: new Set(), last: null, message: null, edits: [], kind: '' };
+const KINDS = ['same', 'retouched', 'rotated', 'cropped', 'unknown'];
 const STATUSES = ['pending', 'approved', 'skipped', 'imported'];
 const el = (t, props = {}, ...children) => { const e = Object.assign(document.createElement(t), props); e.append(...children); return e; };
 const url = (...p) => '/api/imports/' + [view.name, ...p].map(encodeURIComponent).join('/');
@@ -18,7 +19,7 @@ function translate() {
   for (const e of document.querySelectorAll('[data-i18n-label]')) e.ariaLabel = e.title = t(e.dataset.i18nLabel);
   for (const e of document.querySelectorAll('[data-i18n-placeholder]')) e.placeholder = t(e.dataset.i18nPlaceholder);
   $('#language').textContent = lang === 'en' ? 'FR' : 'EN';
-  showMessage(); showList(); if (view.event) showEvent();
+  showMessage(); showList(); showEdits(); if (view.event) showEvent();
 }
 $('#language').onclick = () => { lang = lang === 'en' ? 'fr' : 'en'; localStorage.setItem('language', lang); translate(); };
 
@@ -36,8 +37,8 @@ const attempt = fn => async ev => { ev?.preventDefault?.(); try { say(null); awa
 const thumbnail = (n, alt) => { const i = el('img', { src: url('image', n, 'thumbnail'), loading: 'lazy', alt }); i.onerror = () => i.replaceWith(el('span', { className: 'none', textContent: alt || t('no_preview') })); return i; };
 
 async function load() {
-  const d = await api(url());
-  view.events = d.events; view.planned = d.planned; view.leftOut = d.left_out;
+  const [d, edits] = await Promise.all([api(url()), api(url('edits'))]);
+  view.edits = edits; view.events = d.events; view.planned = d.planned; view.leftOut = d.left_out;
   showList();
 }
 function showList() {
@@ -50,6 +51,7 @@ function showList() {
     const b = el('button', { textContent: `${t('status.' + s)} (${count(s)})`, onclick: () => { view.filter = s; showList(); } });
     b.setAttribute('aria-pressed', s === view.filter); return b;
   }));
+  $('#open-edits').hidden = !view.edits.length; $('#open-edits').textContent = plural('edits.open', view.edits.length);
   const n = count('approved');
   $('#ingest').disabled = !n;
   $('#ingest').textContent = n ? plural('ingest.events', n) : t('ingest');
@@ -61,10 +63,44 @@ function showList() {
 async function openEvent(id, keepPosition) {
   view.event = await api(url('events', id));
   view.selected.clear(); view.last = null;
-  $('#list').hidden = true; $('#detail').hidden = false;
+  showOnly('#detail');
   $('#folder').value = view.event.folder;
   showEvent(); if (!keepPosition) scrollTo(0, 0);
 }
+function showOnly(id) { for (const s of ['#list', '#edits', '#detail']) $(s).hidden = s !== id; }
+// Edited versions, side by side with their original.
+async function openEdits() {
+  view.edits = await api(url('edits')); view.event = null; view.kind = '';
+  showOnly('#edits'); showEdits(); scrollTo(0, 0);
+  if (view.edits.some(p => !p.original.kind)) { await api(url('edits', 'compare'), 'POST'); follow(); }
+}
+const shownEdits = () => view.edits.filter(p => !view.kind || p.original.kind === view.kind);
+async function decide(list, excluded) { await api(url('files'), 'POST', { files: list, excluded }); view.edits = await api(url('edits')); showEdits(); }
+function side(p, n, title, caption, state, action) {
+  return el('figure', { className: state === 'excluded' ? 'excluded' : '' }, el('button', { onclick: () => enlarge(p), ariaLabel: t('photo.enlarge', p) }, thumbnail(n, title)),
+    el('figcaption', {}, el('b', { textContent: caption }), title), ...(action ? [action] : []));
+}
+const choice = (n, excluded) => el('button', { className: 'choice', textContent: t(excluded ? 'edits.excluded' : 'edits.kept'), ariaPressed: String(!excluded), onclick: attempt(() => decide([n], !excluded)) });
+function showEdits() {
+  if ($('#edits').hidden) return;
+  const count = k => view.edits.filter(p => !k || p.original.kind === k).length;
+  $('#kinds').replaceChildren(...['', ...KINDS].filter(k => !k || count(k)).map(k => {
+    const b = el('button', { textContent: `${t(k ? 'kind.' + k : 'edits.all')} (${count(k)})`, onclick: () => { view.kind = k; showEdits(); } });
+    b.setAttribute('aria-pressed', k === view.kind); return b;
+  }));
+  const shown = shownEdits(), kept = shown.filter(p => !p.excluded).length;
+  $('#edits-exclude').textContent = plural('edits.exclude', kept); $('#edits-exclude').disabled = !kept;
+  $('#edits-include').textContent = plural('edits.include', shown.length - kept); $('#edits-include').disabled = kept === shown.length;
+  $('#pairs').replaceChildren(...shown.map(p => {
+    const o = p.original, fixed = !['kept', 'excluded'].includes(o.fate);
+    return el('article', {}, el('p', { textContent: `${p.folder} · ${p.date.slice(0, 16)}${o.kind ? ' · ' + t('kind.' + o.kind) : ''}` }),
+      el('div', {}, side(p, o.n, o.name, t('edits.original'), o.fate, fixed ? el('span', { className: 'choice', textContent: t('fate.' + o.fate) }) : choice(o.n, o.fate === 'excluded')),
+        side(p, p.n, p.name, t('edits.edited'), p.excluded ? 'excluded' : '', choice(p.n, p.excluded))));
+  }));
+}
+$('#open-edits').onclick = attempt(openEdits); $('#edits-back').onclick = attempt(() => goBack());
+$('#edits-exclude').onclick = attempt(() => decide(shownEdits().filter(p => !p.excluded).map(p => p.n), true));
+$('#edits-include').onclick = attempt(() => decide(shownEdits().filter(p => p.excluded).map(p => p.n), false));
 function note(p) {
   if (p.folder) return '→ ' + p.folder;
   return texts.en['reason.' + p.reason] ? t('reason.' + p.reason, p) : '';
@@ -90,17 +126,20 @@ function showEvent() {
     };
     const n = note(p);
     return el('figure', { className: p.excluded ? 'excluded' : '' }, el('button', { onclick: () => enlarge(p), ariaLabel: t('photo.enlarge', p) }, thumbnail(p.n, p.name)), el('label', {}, c),
-      el('figcaption', {}, el('b', { textContent: p.name }), `${p.video ? '▶ ' : ''}${p.date.slice(0, 16)}${p.partner ? ' · ' + t('photo.partner') : ''}${n ? ' · ' + n : ''}`));
+      el('figcaption', {}, el('b', { textContent: p.name }), `${p.video ? '▶ ' : ''}${p.date.slice(0, 16)}${p.partner ? ' · ' + t('photo.partner') : ''}${p.original ? ' · ' + t('photo.edited') : ''}${n ? ' · ' + n : ''}`));
   }));
   showSelection();
 }
 function showSelection() { const n = view.selected.size; $('#selection').hidden = !n; $('#selection b').textContent = plural('selected', n); }
 function enlarge(p) {
-  $('#viewer div').replaceChildren(p.video ? el('video', { src: url('original', p.n), controls: true, autoplay: true }) : el('img', { src: url('image', p.n, 'preview'), alt: p.name }));
+  const big = (n, name, caption) => el('figure', {}, el('img', { src: url('image', n, 'preview'), alt: name }), el('figcaption', { textContent: caption }));
+  $('#viewer div').classList.toggle('pair', !!p.original);
+  if (p.original) $('#viewer div').replaceChildren(big(p.original.n, p.original.name, t('edits.original')), big(p.n, p.name, t('edits.edited')));
+  else $('#viewer div').replaceChildren(p.video ? el('video', { src: url('original', p.n), controls: true, autoplay: true }) : el('img', { src: url('image', p.n, 'preview'), alt: p.name }));
   $('#viewer p').textContent = `${p.name} · ${p.date}`; $('#viewer').showModal();
 }
 $('#close').onclick = () => $('#viewer').close(); $('#viewer').onclose = () => $('#viewer div').replaceChildren();
-async function goBack() { $('#detail').hidden = true; $('#list').hidden = false; view.event = null; await load(); }
+async function goBack() { showOnly('#list'); view.event = null; await load(); }
 $('#back').onclick = attempt(goBack);
 const patch = body => api(url('events', view.event.id), 'PATCH', body);
 $('#rename').onsubmit = attempt(async () => { await patch({ folder: $('#folder').value }); await openEvent(view.event.id, true); });
@@ -130,10 +169,11 @@ async function follow() {
   $('#task').hidden = !k.active;
   if (k.active) {
     const p = $('#task progress'); if (k.total) { p.max = k.total; p.value = k.done; } else p.removeAttribute('value');
-    $('#task span').textContent = k.kind === 'plan' ? t('task.plan', { step: t('step.' + k.step) }) : t('task.ingest', k);
+    $('#task span').textContent = k.kind === 'plan' ? t('task.plan', { step: t('step.' + k.step) }) : t('task.' + k.kind, k);
     $('#stop').hidden = k.kind === 'plan'; follow.seen = true; timer = setTimeout(follow, 1000);
   } else if (follow.seen || k.started > Date.now() / 1000 - 5) {
     follow.seen = false; const s = k.summary || {};
+    if (k.kind === 'compare') { view.edits = await api(url('edits')); showEdits(); if (k.error) fail(k.error); return; }
     await goBack();
     if (k.error) fail(k.error); else say(() => t(k.kind === 'plan' ? 'plan.done' : s.stopped ? 'ingest.stopped' : 'ingest.done', s));
   }

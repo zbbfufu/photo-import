@@ -7,7 +7,12 @@
 <div id="task" hidden><progress></progress><span></span><button id="stop" data-i18n="stop"></button></div>
 <p id="message" role="status" hidden></p>
 <main>
-<section id="list"><nav id="filters"></nav><p id="left-out"></p><ul id="events"></ul></section>
+<section id="list"><nav id="filters"></nav><button id="open-edits" hidden></button><p id="left-out"></p><ul id="events"></ul></section>
+<section id="edits" hidden>
+<button id="edits-back" data-i18n="back"></button>
+<h2 data-i18n="edits.title"></h2><p id="edits-help" data-i18n="edits.help"></p><nav id="kinds" class="row"></nav>
+<div class="row"><button id="edits-exclude"></button><button id="edits-include"></button></div>
+<div id="pairs"></div></section>
 <section id="detail" hidden>
 <button id="back" data-i18n="back"></button>
 <h2></h2><p id="info"></p>

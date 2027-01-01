@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageEnhance
 
-from photo_import import config, ingest, state
+from photo_import import config, edits, ingest, state
 from photo_import.errors import AppError
 
 T0 = 1655632800  # 19 June 2022, 12:00 in Paris
@@ -214,6 +214,39 @@ def test_http(env):
     assert c.get('/').status_code == c.get('/health').status_code == c.get('/static/fr.json').status_code == 200
 
 
+def test_edited_versions(env):
+    c, photos, _, g = env
+    d = g / 'Photos from 2022'
+    photo = Image.radial_gradient('L').resize((900, 600)).convert('RGB')
+    photo.paste((200, 40, 40), (0, 0, 300, 200))
+    versions = {'same': photo, 'rotated': photo.transpose(Image.Transpose.ROTATE_90), 'cropped': photo.crop((0, 0, 500, 600)),
+                'retouched': ImageEnhance.Brightness(photo).enhance(1.6)}
+    for i, (kind, im) in enumerate(versions.items()):
+        photo.save(d / f'{kind}.jpg', quality=90 - i)
+        im.save(d / f'{kind}-edited.jpg', quality=70)
+        for n in (kind, kind + '-edited'):
+            write(d / f'{n}.jpg.json', json.dumps({'photoTakenTime': {'timestamp': str(T0 + 500)}}).encode())
+    write(photos / '2022/2022-06-19_there/x.jpg', (d / 'same.jpg').read_bytes())
+    make_plan(c)
+    pairs = {p['name']: p for p in c.get(API + '/edits').json()}
+    assert set(pairs) == {f'{k}-edited.jpg' for k in versions} | {'new-modifié.jpg'}
+    assert pairs['same-edited.jpg']['original']['fate'] == 'already_in_library' and pairs['same-edited.jpg']['original']['kind'] is None
+    c.post(API + '/edits/compare', headers=H)
+    assert 'error' not in wait(c)
+    pairs = {p['name']: p for p in c.get(API + '/edits').json()}
+    assert {n: p['original']['kind'] for n, p in pairs.items()} == {f'{k}-edited.jpg': k for k in versions} | {'new-modifié.jpg': 'unknown'}
+    p = pairs['cropped-edited.jpg']
+    assert (p['excluded'], p['original']['fate']) == (False, 'kept')
+    c.post(API + '/files', headers=H, json={'files': [p['n']], 'excluded': True})
+    c.post(API + '/files', headers=H, json={'files': [p['original']['n']], 'excluded': True})
+    p = next(x for x in c.get(API + '/edits').json() if x['n'] == p['n'])
+    assert (p['excluded'], p['original']['fate']) == (True, 'excluded')
+    photo = next(x for x in c.get(f'{API}/events/{p["event"]}').json()['photos'] if x['n'] == p['n'])
+    assert photo['original']['n'] == p['original']['n']
+    c.patch(f'{API}/events/{p["event"]}', headers=H, json={'status': 'skipped'})
+    assert not any(x['event'] == p['event'] for x in c.get(API + '/edits').json())
+
+
 def test_config(tmp_path):
     good = {v: str(tmp_path / v.lower()) for v in config.LOCATIONS}
     assert config.load(good).registry == str(tmp_path / 'state/registry.jsonl')
@@ -241,4 +274,5 @@ def test_translations():
     used |= {'left_out.' + x for x in re.findall(r"'skip', '(\w+)'", python)} | {'reason.' + x for x in re.findall(r"'check', '(\w+)'", python)}
     used |= set(re.findall(r"\bt\('([\w.]+\w)'", page)) | set(re.findall(r'data-i18n[a-z-]*="([\w.]+)"', page))
     used |= {k + s for k in re.findall(r"plural\('([\w.]+)'", page) for s in ('_one', '_other')}
+    used |= {'kind.' + k for k in edits.KINDS} | {'fate.' + k[9:] for k in en if k.startswith('left_out.')} | {'fate.imported', 'task.compare', 'task.ingest'}
     assert used - en.keys() == set()

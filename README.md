@@ -6,6 +6,9 @@ Sorts Google Takeout exports (Google Photos) into a photo library organised as `
 2. "Prepare plan": leaves out what is already in the library (MD5) and proposes one folder per event.
 3. Name, sort and approve the events, then "Import".
 
+Google Photos exports each retouched photo next to its original (`IMG_1-edited.jpg`). "Compare edited versions" shows
+them side by side, sorted by kind of difference, to choose which ones to import, one by one or all at once.
+
 The interface follows the language of the browser: French, or English for any other language. The `FR`/`EN` button in the
 header overrides it. Exports made from an English or a French Google account are recognised.
 
