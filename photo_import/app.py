@@ -1,4 +1,5 @@
 """API and interface. Settings: see config.py."""
+import asyncio
 import collections
 import json
 import os
@@ -216,12 +217,12 @@ def source_file(name, n):
 
 
 @app.get('/api/imports/{name}/image/{n}/{size}')
-def image(name: str, n: int, size: str):
+async def image(name: str, n: int, size: str):  # async: waiting thumbnails must not use up the threads of the other requests
     if size not in thumbnails.SIZES:
         raise HTTPException(404)
     src, l = source_file(name, n)
     try:
-        p = thumbnails.render(src, CFG.thumbnails, l['md5'], size)
+        p = await asyncio.get_running_loop().run_in_executor(thumbnails.pool, thumbnails.render, src, CFG.thumbnails, l['md5'], size)
     except Exception:  # unknown format or damaged file: the interface shows the name instead
         raise HTTPException(415, 'No preview')
     return FileResponse(p, media_type='image/webp', headers={'Cache-Control': 'private, max-age=604800'})
